@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0
+
+- The first stable release. Nothing changed since 0.5.4 but the version number.
+
 ## 0.5.4
 
 - `keygrant licenses checkout` takes a Paddle transaction id (`txn_...`) as well as a Stripe Checkout
