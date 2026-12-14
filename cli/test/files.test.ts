@@ -17,6 +17,19 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
 })
 
+/**
+ * A link at `link` to `target`, which is not there. Windows makes a file link only with privileges (or
+ * Developer Mode); a junction needs none and is a link all the same.
+ */
+function danglingLink(target: string, link: string): void {
+  try {
+    symlinkSync(target, link, 'file')
+  } catch (e) {
+    if (process.platform !== 'win32' || (e as { code?: unknown }).code !== 'EPERM') throw e
+    symlinkSync(target, link, 'junction')
+  }
+}
+
 /** The file handle's prototype, to watch what a save does to its handle and in what order. */
 async function handlePrototype() {
   const probe = await open(join(dir, 'probe'), 'w')
@@ -55,11 +68,11 @@ describe('saveFile', () => {
     expect(readFileSync(path, 'utf8')).toBe('NEW')
   })
 
-  // A link needs privileges to make on Windows, where the owner is: its rule is the same call's.
-  it.skipIf(process.platform === 'win32')('refuses a dangling link without overwrite, and writes nothing through it', async () => {
+  // On Windows an exclusive open goes through a dangling link: the link is looked for first.
+  it('refuses a dangling link without overwrite, and writes nothing through it', async () => {
     const target = join(dir, 'nowhere')
     const link = join(dir, 'a.kglicense')
-    symlinkSync(target, link)
+    danglingLink(target, link)
     await expect(saveFile(link, 'X', false)).rejects.toMatchObject({ code: 'EEXIST' })
     expect(existsSync(target)).toBe(false)
   })
@@ -89,16 +102,19 @@ describe('saveFile', () => {
     await expect(saveFile(join(dir, 'missing', 'a.kglicense'), 'X', false)).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
-  // Windows has no owner-only mode bits: the file takes its folder's permissions there.
-  it.skipIf(process.platform === 'win32')('makes a file readable by its owner alone, a replaced world-readable one too', async () => {
+  // Windows has no owner-only mode bits (Node reports 0o666, or 0o444 read-only): the file takes its
+  // folder's permissions there, and the one bit it has, read-only, is never set.
+  const ownerOnly = process.platform === 'win32' ? 0o666 : 0o600
+  it('makes a file readable by its owner alone, a replaced world-readable one too (Windows: never read-only)', async () => {
     const fresh = join(dir, 'fresh.kglicense')
     await saveFile(fresh, 'X', false)
-    expect(statSync(fresh).mode & 0o777).toBe(0o600)
+    expect(statSync(fresh).mode & 0o777).toBe(ownerOnly)
     const old = join(dir, 'old.kglicense')
     writeFileSync(old, 'OLD')
     chmodSync(old, 0o644)
     await saveFile(old, 'NEW', true)
-    expect(statSync(old).mode & 0o777).toBe(0o600)
+    expect(statSync(old).mode & 0o777).toBe(ownerOnly)
+    expect(readFileSync(old, 'utf8')).toBe('NEW')
   })
 })
 

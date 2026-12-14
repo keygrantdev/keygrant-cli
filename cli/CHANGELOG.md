@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1
+
+- `keygrant licenses file` without `--overwrite` refuses a path where a link is, one that points nowhere
+  included, on Windows too. Before, Windows wrote the file where the link pointed.
+
 ## 1.0.0
 
 - The first stable release. Nothing changed since 0.5.4 but the version number.
